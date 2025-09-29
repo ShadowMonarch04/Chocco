@@ -1,0 +1,86 @@
+Current Observations
+
+AOAI traffic originates from Freddie Enterprise → Apigee Gateway (AWS Goldfield) → VZEN Proxy → Palo Alto Firewall → AOAI service.
+
+Palo Alto Firewall performs NAT (Network Address Translation), so AOAI sees Freddie’s public IPs. This aligns with requirements to allowlist specific public ranges.
+
+Current setup is using AOAI public endpoints.
+
+3. Proposed Global FQDN Design
+
+One Global AOAI FQDN will map to two regional endpoints (East US 2, West US).
+
+Primary Region: East US 2.
+
+Secondary Region: West US (for DR).
+
+The Global FQDN resolves to the active/healthy endpoint based on Azure DNS/Traffic Manager configuration.
+
+flowchart TD
+    Client --> Apigee
+    Apigee --> DLP
+    DLP --> Zscaler
+    Zscaler --> PublicDNS[Public DNS]
+    PublicDNS --> AzureDNS[Azure DNS]
+    AzureDNS --> |Healthy| AOAI_East[AOAI East]
+    AzureDNS --> |Failover| AOAI_West[AOAI West]
+4. Implementation Steps
+Step 1 – Define Regional Endpoints
+
+AOAI service deployed in East US 2 and West US.
+
+Endpoints:
+
+aoai-east.contoso.com
+
+aoai-west.contoso.com
+
+Step 2 – Configure Traffic Manager / Azure DNS
+
+Create a Traffic Manager profile with both endpoints.
+
+Routing method: Priority routing (East = primary, West = failover).
+
+Health probes monitor /health path of AOAI endpoints.
+
+Step 3 – Setup Global FQDN
+
+Global FQDN: aoai.contoso.com.
+
+CNAME to Traffic Manager endpoint.
+
+Example: aoai.contoso.com → aoai-trafficmanager.net.
+
+Step 4 – Automate Failover
+
+DNS TTL set to 30–60 seconds for faster failover.
+
+Health probes validate endpoint availability.
+
+On probe failure, traffic automatically redirects to West US.
+
+Notification alerts (email/Teams) for ops team.
+
+Step 5 – Apigee Integration
+
+Update Apigee to use the Global FQDN instead of regional URLs.
+
+Validate failover by simulating endpoint outage in East US.
+
+5. Open Questions / Next Steps
+
+Confirm with Apigee team the exact endpoint configured: public or Infoblox/private DNS?
+
+Validate whether Apigee can resolve via Infoblox/private DNS today.
+
+Decide if a single Freddie-managed DNS can serve both East US 2 and West US deployments.
+
+Add resource identifiers for AOAI components (Key Vault, storage, etc.) to Confluence.
+
+6. References
+
+Azure Traffic Manager - https://learn.microsoft.com/en-us/azure/traffic-manager/traffic-manager-overview
+
+Azure Front Door Overview - https://learn.microsoft.com/en-us/azure/frontdoor/front-door-overview
+
+Azure DNS Overview - https://learn.microsoft.com/en-us/azure/dns/dns-overview
